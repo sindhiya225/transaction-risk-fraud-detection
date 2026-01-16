@@ -1,0 +1,242 @@
+# Feature Engineering Configuration for Transaction Risk Detection
+
+# Feature Groups
+feature_groups:
+  basic_features:
+    enabled: true
+    features:
+      - "amount_log"
+      - "amount_squared"
+      - "amount_category"
+      - "transaction_type_encoded"
+      - "device_type_encoded"
+  
+  time_features:
+    enabled: true
+    features:
+      - "transaction_hour"
+      - "transaction_day"
+      - "transaction_month"
+      - "transaction_dayofweek"
+      - "transaction_weekofyear"
+      - "hour_sin"
+      - "hour_cos"
+      - "is_business_hours"
+      - "time_since_last_tx"
+      - "is_night_hours"
+      - "is_weekend"
+  
+  customer_features:
+    enabled: true
+    features:
+      - "customer_avg_amount"
+      - "customer_std_amount"
+      - "customer_min_amount"
+      - "customer_max_amount"
+      - "customer_total_transactions"
+      - "customer_days_since_first_tx"
+      - "customer_tx_per_day"
+      - "amount_deviation_from_avg"
+      - "customer_location_stability"
+      - "customer_device_consistency"
+    
+    aggregation_windows:
+      - "24h"
+      - "7d"
+      - "30d"
+    
+    rolling_statistics:
+      windows: ["1h", "6h", "24h", "7d"]
+      statistics: ["mean", "std", "min", "max", "sum", "count"]
+  
+  merchant_features:
+    enabled: true
+    features:
+      - "merchant_historical_fraud_rate"
+      - "merchant_total_transactions"
+      - "is_new_merchant"
+      - "merchant_amount_stats"
+      - "merchant_customer_diversity"
+    
+    risk_categories:
+      high_risk_categories: ["electronics", "luxury", "travel"]
+      medium_risk_categories: ["services", "entertainment"]
+      low_risk_categories: ["groceries", "utilities", "clothing"]
+  
+  pattern_features:
+    enabled: true
+    features:
+      - "hourly_tx_count"
+      - "hourly_amount_sum"
+      - "is_unusual_hour"
+      - "transaction_velocity_1h"
+      - "transaction_velocity_24h"
+      - "amount_velocity_1h"
+      - "amount_velocity_24h"
+    
+    velocity_thresholds:
+      high_velocity_tx_count_1h: 10
+      high_velocity_amount_1h: 1000
+      high_velocity_tx_count_24h: 50
+      high_velocity_amount_24h: 5000
+  
+  risk_indicator_features:
+    enabled: true
+    features:
+      - "is_high_amount"
+      - "is_unusual_location"
+      - "is_rapid_succession"
+      - "is_first_transaction"
+      - "is_new_device"
+      - "is_international"
+    
+    thresholds:
+      high_amount_percentile: 0.95
+      rapid_succession_seconds: 60
+      unusual_location_threshold: 0.1
+  
+  aggregation_features:
+    enabled: true
+    features:
+      - "rolling_24h_count"
+      - "rolling_24h_amount_sum"
+      - "rolling_24h_amount_avg"
+      - "rolling_7d_count"
+      - "rolling_7d_amount_sum"
+      - "amount_percentile_global"
+      - "amount_z_score"
+      - "time_since_last_similar_tx"
+    
+    windows:
+      hourly: "1H"
+      daily: "24H"
+      weekly: "7D"
+      monthly: "30D"
+
+# Feature Engineering Parameters
+parameters:
+  missing_values:
+    strategy: "fill_with_zero"
+    categorical_fill_value: "unknown"
+    numerical_fill_value: 0
+  
+  outlier_handling:
+    enabled: true
+    method: "iqr"
+    iqr_multiplier: 1.5
+    cap_outliers: true
+  
+  encoding:
+    categorical_encoding: "label"
+    one_hot_max_categories: 10
+    target_encoding:
+      enabled: true
+      smoothing: 10
+      min_samples_leaf: 20
+  
+  scaling:
+    numerical_scaling: "standard"
+    robust_scaling_quantile_range: [25, 75]
+    scaling_exclude_columns: ["is_fraud", "transaction_id"]
+  
+  feature_selection:
+    enabled: true
+    method: "mutual_information"
+    top_k_features: 50
+    variance_threshold: 0.01
+    correlation_threshold: 0.95
+
+# Time-Based Feature Configuration
+time_features:
+  business_hours:
+    start_hour: 9
+    end_hour: 17
+    days: [0, 1, 2, 3, 4]  # Monday to Friday
+  
+  night_hours:
+    start_hour: 22
+    end_hour: 6
+  
+  peak_hours:
+    morning_peak: [7, 8, 9]
+    evening_peak: [17, 18, 19]
+  
+  holidays:
+    country: "US"
+    include_regionals: true
+
+# Customer Segmentation
+customer_segmentation:
+  segments:
+    new_customers:
+      max_days_since_first_tx: 30
+      max_transactions: 5
+    
+    active_customers:
+      min_transactions_per_week: 3
+      max_inactivity_days: 30
+    
+    high_value_customers:
+      min_avg_transaction_amount: 500
+      min_total_transactions: 20
+    
+    risky_customers:
+      historical_fraud_rate_threshold: 0.1
+      unusual_activity_threshold: 0.3
+
+# Merchant Risk Scoring
+merchant_risk:
+  risk_factors:
+    - "historical_fraud_rate"
+    - "transaction_volume"
+    - "customer_complaints"
+    - "chargeback_rate"
+    - "industry_type"
+  
+  weights:
+    historical_fraud_rate: 0.4
+    transaction_volume: 0.2
+    customer_complaints: 0.2
+    chargeback_rate: 0.15
+    industry_type: 0.05
+  
+  risk_levels:
+    low: [0, 0.2]
+    medium: [0.2, 0.6]
+    high: [0.6, 1.0]
+
+# Feature Store Configuration
+feature_store:
+  type: "redis"
+  ttl_seconds: 86400  # 24 hours
+  batch_size: 1000
+  update_frequency: "hourly"
+  
+  customer_features_ttl: 604800  # 7 days
+  merchant_features_ttl: 2592000  # 30 days
+  global_features_ttl: 86400  # 24 hours
+
+# Validation Rules
+validation:
+  feature_distributions:
+    check_skewness: true
+    max_skewness: 10
+    check_outliers: true
+    outlier_threshold: 0.01
+  
+  feature_stability:
+    psi_threshold: 0.1
+    check_frequency: "daily"
+  
+  data_quality:
+    null_threshold: 0.1
+    duplicate_threshold: 0.05
+    value_range_checks: true
+
+# Feature Versioning
+versioning:
+  enabled: true
+  version_schema: "1.0.0"
+  feature_catalog: "features/feature_catalog.json"
+  backfill_enabled: true
+  backfill_batch_size: 10000

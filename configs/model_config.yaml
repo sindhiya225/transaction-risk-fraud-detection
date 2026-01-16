@@ -1,0 +1,95 @@
+# Model Configuration for Transaction Risk Detection
+
+model:
+  # Model selection
+  primary_model: "xgboost"
+  use_ensemble: true
+  models_to_train: ["xgboost", "lightgbm", "isolation_forest"]
+  
+  # Training parameters
+  test_size: 0.2
+  random_state: 42
+  use_smote: true
+  scale_pos_weight: 10
+  
+  # Cross-validation
+  cv_folds: 5
+  cv_strategy: "stratified"
+  
+  # Model hyperparameters
+  xgboost_params:
+    objective: "binary:logistic"
+    eval_metric: "auc"
+    learning_rate: 0.01
+    max_depth: 6
+    min_child_weight: 1
+    subsample: 0.8
+    colsample_bytree: 0.8
+    n_estimators: 1000
+    random_state: 42
+    n_jobs: -1
+    
+  lightgbm_params:
+    objective: "binary"
+    metric: "auc"
+    boosting_type: "gbdt"
+    learning_rate: 0.01
+    num_leaves: 31
+    max_depth: -1
+    min_child_samples: 20
+    subsample: 0.8
+    colsample_bytree: 0.8
+    n_estimators: 1000
+    random_state: 42
+    n_jobs: -1
+    
+  isolation_forest_params:
+    n_estimators: 100
+    max_samples: "auto"
+    contamination: 0.1
+    random_state: 42
+    n_jobs: -1
+    
+  # Feature engineering
+  features:
+    basic_features: true
+    time_features: true
+    customer_features: true
+    merchant_features: true
+    pattern_features: true
+    aggregation_features: true
+    window_sizes: ["1H", "24H", "7D"]
+    
+  # Thresholds
+  risk_thresholds:
+    low_risk: 0.3
+    medium_risk: 0.7
+    high_risk: 0.9
+    alert_threshold: 0.95
+    
+  # Monitoring
+  performance_monitoring:
+    enabled: true
+    check_interval_hours: 24
+    performance_degradation_threshold: 0.05
+    drift_detection_enabled: true
+    
+  # Model persistence
+  save_path: "models/"
+  model_format: "pickle"
+  keep_n_models: 5
+  
+  # Explainability
+  explainability:
+    enabled: true
+    method: "shap"
+    sample_size: 1000
+    generate_reports: true
+    save_visualizations: true
+    
+  # Deployment
+  deployment:
+    api_enabled: true
+    batch_size: 100
+    cache_predictions: true
+    cache_ttl_seconds: 3600

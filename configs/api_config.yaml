@@ -1,0 +1,156 @@
+# API Configuration for Transaction Risk & Fraud Detection System
+
+# Server Configuration
+server:
+  host: "0.0.0.0"
+  port: 8000
+  workers: 4
+  reload: false
+  log_level: "info"
+  timeout: 30
+  max_request_size: "10MB"
+
+# Authentication & Security
+security:
+  enabled: true
+  api_tokens:
+    - "prod_token_abcdef123456"
+    - "dev_token_xyz789"
+    - "monitoring_token_mno456"
+  rate_limit:
+    enabled: true
+    requests_per_minute: 100
+    burst_limit: 50
+  cors:
+    allowed_origins:
+      - "https://yourdomain.com"
+      - "http://localhost:3000"
+    allowed_methods: ["GET", "POST", "PUT", "DELETE"]
+    allowed_headers: ["*"]
+
+# Model Serving
+model:
+  path: "models/best_model.pkl"
+  cache_enabled: true
+  cache_ttl_seconds: 3600
+  batch_size: 100
+  max_batch_size: 1000
+  prediction_timeout: 5
+
+# Feature Processing
+features:
+  preprocessing:
+    missing_value_strategy: "fill_with_zero"
+    outlier_detection: true
+    scaling_method: "standard"
+  caching:
+    enabled: true
+    ttl_seconds: 1800
+
+# Database Configuration
+database:
+  postgres:
+    host: "${POSTGRES_HOST:-localhost}"
+    port: "${POSTGRES_PORT:-5432}"
+    database: "fraud_detection"
+    username: "${POSTGRES_USER:-fraud_user}"
+    password: "${POSTGRES_PASSWORD:-secure_password}"
+    pool_size: 20
+    max_overflow: 10
+  redis:
+    host: "${REDIS_HOST:-localhost}"
+    port: "${REDIS_PORT:-6379}"
+    db: 0
+    password: "${REDIS_PASSWORD:-}"
+    decode_responses: true
+
+# Logging Configuration
+logging:
+  level: "INFO"
+  format: "json"
+  file_path: "logs/api.log"
+  max_file_size: "100MB"
+  backup_count: 10
+  sentry_dsn: "${SENTRY_DSN:-}"
+
+# Monitoring & Observability
+monitoring:
+  prometheus:
+    enabled: true
+    port: 9090
+    endpoint: "/metrics"
+  health_checks:
+    enabled: true
+    interval_seconds: 30
+  alerts:
+    enabled: true
+    webhook_url: "${ALERT_WEBHOOK_URL:-}"
+    thresholds:
+      error_rate: 0.05
+      latency_p99: 2.0
+      model_confidence: 0.7
+
+# Performance Tuning
+performance:
+  compression:
+    enabled: true
+    min_size: "1KB"
+  connection_pooling: true
+  keep_alive: true
+  keep_alive_timeout: 5
+
+# Feature Flags
+features:
+  enable_explainability: true
+  enable_batch_predictions: true
+  enable_model_retraining: true
+  enable_drift_detection: true
+  enable_anomaly_detection: true
+
+# External Services
+services:
+  smtp:
+    host: "${SMTP_HOST:-smtp.gmail.com}"
+    port: "${SMTP_PORT:-587}"
+    username: "${SMTP_USERNAME:-}"
+    password: "${SMTP_PASSWORD:-}"
+    use_tls: true
+  slack:
+    webhook_url: "${SLACK_WEBHOOK_URL:-}"
+    channel: "#fraud-alerts"
+  s3:
+    bucket: "fraud-detection-models"
+    region: "us-east-1"
+    access_key: "${AWS_ACCESS_KEY_ID:-}"
+    secret_key: "${AWS_SECRET_ACCESS_KEY:-}"
+
+# Environment Specific Settings
+environments:
+  development:
+    server:
+      reload: true
+      log_level: "debug"
+    security:
+      enabled: false
+    database:
+      postgres:
+        host: "localhost"
+        
+  production:
+    server:
+      reload: false
+      log_level: "warning"
+    security:
+      enabled: true
+    monitoring:
+      alerts:
+        enabled: true
+        
+  testing:
+    server:
+      log_level: "error"
+    security:
+      enabled: false
+    database:
+      postgres:
+        host: "test_db"

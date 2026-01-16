@@ -1,0 +1,225 @@
+version: '3.8'
+
+services:
+  # Fraud Detection API Service
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: fraud-detection-api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=development
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=fraud_detection
+      - POSTGRES_USER=fraud_user
+      - POSTGRES_PASSWORD=secure_password123
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - MODEL_PATH=/app/models/best_model.pkl
+      - LOG_LEVEL=INFO
+    volumes:
+      - ../models:/app/models
+      - ../logs:/app/logs
+      - ../data:/app/data
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - fraud-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    command: >
+      sh -c "python src/api/app.py --host 0.0.0.0 --port 8000 --workers 4"
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:14-alpine
+    container_name: fraud-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=fraud_detection
+      - POSTGRES_USER=fraud_user
+      - POSTGRES_PASSWORD=secure_password123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - fraud-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fraud_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis for Caching and Feature Store
+  redis:
+    image: redis:7-alpine
+    container_name: fraud-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+      - ../configs/redis.conf:/usr/local/etc/redis/redis.conf
+    command: redis-server /usr/local/etc/redis/redis.conf
+    networks:
+      - fraud-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # NGINX Load Balancer (Production)
+  nginx:
+    image: nginx:alpine
+    container_name: fraud-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../ssl/certs:/etc/ssl/certs:ro
+      - ../ssl/private:/etc/ssl/private:ro
+      - ../logs/nginx:/var/log/nginx
+    depends_on:
+      - api
+    networks:
+      - fraud-network
+
+  # Monitoring Dashboard (Streamlit)
+  dashboard:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.dashboard
+    container_name: fraud-dashboard
+    restart: unless-stopped
+    ports:
+      - "8501:8501"
+    environment:
+      - API_URL=http://api:8000
+      - POSTGRES_HOST=postgres
+      - REDIS_HOST=redis
+    volumes:
+      - ../monitoring:/app/monitoring
+      - ../reports:/app/reports
+    depends_on:
+      - api
+      - postgres
+    networks:
+      - fraud-network
+    command: >
+      sh -c "streamlit run monitoring/dashboard.py --server.port 8501 --server.address 0.0.0.0"
+
+  # Prometheus for Metrics
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: fraud-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    networks:
+      - fraud-network
+
+  # Grafana for Visualization
+  grafana:
+    image: grafana/grafana:latest
+    container_name: fraud-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+      - GF_INSTALL_PLUGINS=grafana-piechart-panel
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+    depends_on:
+      - prometheus
+    networks:
+      - fraud-network
+
+  # Model Training Service
+  trainer:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: fraud-trainer
+    restart: "no"
+    environment:
+      - POSTGRES_HOST=postgres
+      - REDIS_HOST=redis
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - MODEL_REGISTRY=s3://fraud-detection-models
+    volumes:
+      - ../models:/app/models
+      - ../data:/app/data
+      - ../logs:/app/logs
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - fraud-network
+    command: >
+      sh -c "python src/models/trainer.py --config configs/model_config.yaml"
+
+  # Data Generator (for testing)
+  data-generator:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: fraud-data-generator
+    restart: "no"
+    volumes:
+      - ../data:/app/data
+    networks:
+      - fraud-network
+    command: >
+      sh -c "python data/sample_data_generator.py --n_transactions 100000 --output_dir /app/data/raw"
+
+# Networks
+networks:
+  fraud-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+# Volumes
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
+
+# Environment Variables File
+# Create .env file with:
+# AWS_ACCESS_KEY_ID=your_access_key
+# AWS_SECRET_ACCESS_KEY=your_secret_key
+# SMTP_PASSWORD=your_smtp_password
